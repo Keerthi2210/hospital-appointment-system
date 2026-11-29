@@ -26,8 +26,12 @@ public class SecurityConfig {
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/patients/register").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/specializations").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/doctors/me").hasRole("DOCTOR")
+                        .requestMatchers(HttpMethod.GET, "/api/doctors", "/api/doctors/*",
+                                "/api/doctors/specialization/*", "/api/doctors/*/availability").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/patients/**").hasRole("PATIENT")
+                        .requestMatchers("/api/doctors/**").hasRole("DOCTOR")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())));
