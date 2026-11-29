@@ -14,3 +14,7 @@ spring:
       hibernate:
         jdbc:
           time_zone: Asia/Kolkata
+
+app:
+  jwt:
+    expiration-minutes: 480
