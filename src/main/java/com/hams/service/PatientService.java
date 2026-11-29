@@ -1,18 +1,22 @@
 package com.hams.service;
 
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.hams.dto.request.RegisterPatientRequest;
+import com.hams.dto.request.UpdatePatientProfileRequest;
 import com.hams.dto.response.PatientResponse;
 import com.hams.entity.AccountStatus;
 import com.hams.entity.Patient;
 import com.hams.entity.Role;
 import com.hams.entity.User;
 import com.hams.exception.DuplicateResourceException;
+import com.hams.exception.ResourceNotFoundException;
 import com.hams.repository.PatientRepository;
 import com.hams.repository.UserRepository;
+
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -45,5 +49,25 @@ public class PatientService {
         patientRepository.save(patient);
 
         return PatientResponse.from(patient);
+    }
+
+    @Transactional(readOnly = true)
+    public PatientResponse getProfile(Long userId) {
+        return PatientResponse.from(findByUserId(userId));
+    }
+
+    @Transactional
+    public PatientResponse updateProfile(Long userId, UpdatePatientProfileRequest request) {
+        Patient patient = findByUserId(userId);
+        patient.setFullName(request.fullName().trim());
+        patient.setPhone(request.phone());
+        patient.setDateOfBirth(request.dateOfBirth());
+        patient.setGender(request.gender());
+        return PatientResponse.from(patient);
+    }
+
+    private Patient findByUserId(Long userId) {
+        return patientRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Patient profile not found"));
     }
 }
