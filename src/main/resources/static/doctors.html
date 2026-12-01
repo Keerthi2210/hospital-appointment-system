@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Find a doctor — HAMS Hospital</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="/js/api.js"></script>
+    <script src="/js/auth.js"></script>
+</head>
+<body>
+<nav id="nav" class="navbar"></nav>
+<main>
+    <h1>Find a doctor</h1>
+    <form id="searchForm" class="card row">
+        <div>
+            <label for="name">Doctor name</label>
+            <input id="name" placeholder="e.g. Meera">
+        </div>
+        <div>
+            <label for="specialization">Specialization</label>
+            <select id="specialization"></select>
+        </div>
+        <div style="flex: 0;">
+            <button type="submit">Search</button>
+        </div>
+    </form>
+    <div id="msg" class="message" hidden></div>
+    <div id="results" class="grid"></div>
+    <div class="pager">
+        <button type="button" class="secondary" id="prevBtn">Previous</button>
+        <span id="pageInfo" class="muted"></span>
+        <button type="button" class="secondary" id="nextBtn">Next</button>
+    </div>
+</main>
+<script>
+    const PAGE_SIZE = 6;
+    let page = 0;
+
+    async function loadSpecializations() {
+        const specs = await api('/api/specializations');
+        const select = document.getElementById('specialization');
+        select.innerHTML = '<option value="">All specializations</option>' +
+            specs.map(s => '<option value="' + s.id + '">' + escapeHtml(s.name) + '</option>').join('');
+        const preselected = queryParam('specializationId');
+        if (preselected) select.value = preselected;
+    }
+
+    async function search() {
+        showMessage('msg', '');
+        const params = new URLSearchParams({ page: page, size: PAGE_SIZE });
+        const name = document.getElementById('name').value.trim();
+        const specializationId = document.getElementById('specialization').value;
+        if (name) params.set('name', name);
+        if (specializationId) params.set('specializationId', specializationId);
+        try {
+            const result = await api('/api/doctors?' + params.toString());
+            render(result);
+        } catch (error) {
+            showMessage('msg', errorText(error));
+        }
+    }
+
+    function render(result) {
+        const results = document.getElementById('results');
+        if (result.content.length === 0) {
+            results.innerHTML = '';
+            showMessage('msg', 'No doctors found. Try a different name or specialization.', 'info');
+        } else {
+            results.innerHTML = result.content.map(d =>
+                '<div class="card">' +
+                '<h2 style="margin-top:0">' + escapeHtml(d.fullName) + '</h2>' +
+                '<p><strong>' + escapeHtml(d.specializationName) + '</strong></p>' +
+                '<p class="muted">' + escapeHtml(d.qualification || '') + ' · ' + d.experienceYears + ' years experience</p>' +
+                '<p>Consultation fee: ₹' + d.consultationFee + '</p>' +
+                '<a href="/doctor.html?id=' + d.doctorId + '"><button type="button">View slots &amp; book</button></a>' +
+                '</div>'
+            ).join('');
+        }
+        document.getElementById('pageInfo').textContent =
+            result.totalPages ? 'Page ' + (result.page + 1) + ' of ' + result.totalPages : '';
+        document.getElementById('prevBtn').disabled = result.page === 0;
+        document.getElementById('nextBtn').disabled = result.page + 1 >= result.totalPages;
+    }
+
+    document.getElementById('searchForm').addEventListener('submit', function (event) {
+        event.preventDefault();
+        page = 0;
+        search();
+    });
+    document.getElementById('prevBtn').addEventListener('click', function () { page--; search(); });
+    document.getElementById('nextBtn').addEventListener('click', function () { page++; search(); });
+
+    (async function () {
+        try {
+            await loadSpecializations();
+        } catch (error) {
+            showMessage('msg', errorText(error));
+        }
+        search();
+    })();
+</script>
+</body>
+</html>

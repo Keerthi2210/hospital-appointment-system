@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Book an appointment — HAMS Hospital</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="/js/api.js"></script>
+    <script src="/js/auth.js"></script>
+</head>
+<body>
+<nav id="nav" class="navbar"></nav>
+<main>
+    <div id="msg" class="message" hidden></div>
+    <div id="doctorInfo" class="card"></div>
+
+    <h2>Choose a date</h2>
+    <div class="card">
+        <input id="date" type="date" style="max-width: 220px;">
+        <div id="slotMsg" class="message" hidden></div>
+        <div id="slots" class="slots"></div>
+
+        <div id="bookPanel">
+            <label for="reason">Reason for visit (optional)</label>
+            <textarea id="reason" rows="2" maxlength="255"></textarea>
+            <button type="button" id="bookBtn" style="margin-top: 12px;" disabled>Select a slot</button>
+        </div>
+        <p id="loginHint" class="muted"></p>
+        <div id="bookMsg" class="message" hidden></div>
+    </div>
+</main>
+<script>
+    const doctorId = queryParam('id');
+    if (!doctorId) {
+        window.location.href = '/doctors.html';
+    }
+    const user = getUser();
+    const dateInput = document.getElementById('date');
+    const bookBtn = document.getElementById('bookBtn');
+    let selectedTime = null;
+
+    async function loadDoctor() {
+        try {
+            const d = await api('/api/doctors/' + doctorId);
+            document.getElementById('doctorInfo').innerHTML =
+                '<h1>' + escapeHtml(d.fullName) + '</h1>' +
+                '<p><strong>' + escapeHtml(d.specializationName) + '</strong> · ' +
+                escapeHtml(d.qualification || '') + ' · ' + d.experienceYears + ' years experience</p>' +
+                '<p>Consultation fee: ₹' + d.consultationFee + '</p>';
+        } catch (error) {
+            showMessage('msg', errorText(error));
+        }
+    }
+
+    async function loadSlots() {
+        selectedTime = null;
+        updateBookButton();
+        const slotsEl = document.getElementById('slots');
+        slotsEl.innerHTML = '';
+        showMessage('slotMsg', '');
+        if (!dateInput.value) return;
+        try {
+            const result = await api('/api/doctors/' + doctorId + '/availability?date=' + dateInput.value);
+            if (result.message) {
+                showMessage('slotMsg', result.message, 'info');
+                return;
+            }
+            slotsEl.innerHTML = result.slots.map(s =>
+                '<button type="button" class="slot" data-time="' + s.startTime + '"' + (s.available ? '' : ' disabled') + '>' +
+                hhmm(s.startTime) + '</button>'
+            ).join('');
+            if (!result.slots.some(s => s.available)) {
+                showMessage('slotMsg', 'No free slots on this date. Please try another day.', 'info');
+            }
+        } catch (error) {
+            showMessage('slotMsg', errorText(error));
+        }
+    }
+
+    function updateBookButton() {
+        bookBtn.disabled = !selectedTime;
+        bookBtn.textContent = selectedTime ? 'Book ' + hhmm(selectedTime) + ' on ' + dateInput.value : 'Select a slot';
+    }
+
+    // One click handler for all slot buttons ("event delegation")
+    document.getElementById('slots').addEventListener('click', function (event) {
+        const button = event.target.closest('.slot');
+        if (!button || button.disabled) return;
+        document.querySelectorAll('.slot.selected').forEach(b => b.classList.remove('selected'));
+        button.classList.add('selected');
+        selectedTime = button.dataset.time;
+        updateBookButton();
+    });
+
+    bookBtn.addEventListener('click', async function () {
+        bookBtn.disabled = true;
+        showMessage('bookMsg', '');
+        try {
+            const appointment = await api('/api/appointments', {
+                method: 'POST',
+                body: {
+                    doctorId: Number(doctorId),
+                    date: dateInput.value,
+                    startTime: selectedTime,
+                    reason: document.getElementById('reason').value || null
+                }
+            });
+            showMessage('bookMsg', 'Booked! Your appointment code is ' + appointment.appointmentCode + ' on ' +
+                appointment.date + ' at ' + hhmm(appointment.startTime) + '. See "My appointments".', 'success');
+            document.getElementById('reason').value = '';
+        } catch (error) {
+            showMessage('bookMsg', errorText(error));
+        }
+        loadSlots();
+    });
+
+    // Who can book? Only logged-in patients. (The server enforces this too.)
+    if (!user) {
+        document.getElementById('bookPanel').hidden = true;
+        document.getElementById('loginHint').innerHTML =
+            '<a href="/login.html?next=' + encodeURIComponent('/doctor.html?id=' + doctorId) + '">Log in as a patient</a> to book a slot.';
+    } else if (user.role !== 'PATIENT') {
+        document.getElementById('bookPanel').hidden = true;
+        document.getElementById('loginHint').textContent = 'Only patients can book appointments.';
+    }
+
+    dateInput.min = localIsoDate();
+    dateInput.value = localIsoDate();
+    dateInput.addEventListener('change', loadSlots);
+    loadDoctor();
+    loadSlots();
+</script>
+</body>
+</html>
