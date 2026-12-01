@@ -1,5 +1,4 @@
 package com.hams.repository;
-
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -9,6 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.hams.dto.response.DoctorReportRow;
+import com.hams.dto.response.StatusCount;
 import com.hams.entity.Appointment;
 import com.hams.entity.AppointmentStatus;
 
@@ -93,4 +94,40 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
                                                    @Param("confirmed") AppointmentStatus confirmed,
                                                    @Param("today") LocalDate today,
                                                    @Param("now") LocalTime now);
+             @Query("""
+         SELECT new com.hams.dto.response.StatusCount(a.status, COUNT(a))
+         FROM Appointment a
+         WHERE a.appointmentDate BETWEEN :fromDate AND :toDate
+         GROUP BY a.status
+         """)
+ List<StatusCount> countByStatusBetween(@Param("fromDate") LocalDate fromDate,
+                                        @Param("toDate") LocalDate toDate);
+
+ @Query("""
+         SELECT new com.hams.dto.response.DoctorReportRow(
+             d.id, d.fullName, COUNT(a),
+             SUM(CASE WHEN a.status = :completed THEN 1 ELSE 0 END),
+             SUM(CASE WHEN a.status = :cancelled THEN 1 ELSE 0 END))
+         FROM Appointment a JOIN a.doctor d
+         WHERE a.appointmentDate BETWEEN :fromDate AND :toDate
+         GROUP BY d.id, d.fullName
+         ORDER BY COUNT(a) DESC
+         """)
+ List<DoctorReportRow> countByDoctorBetween(@Param("fromDate") LocalDate fromDate,
+                                            @Param("toDate") LocalDate toDate,
+                                            @Param("completed") AppointmentStatus completed,
+                                            @Param("cancelled") AppointmentStatus cancelled);
+
+ @Query("""
+         SELECT a FROM Appointment a
+         JOIN FETCH a.doctor d
+         JOIN FETCH d.user
+         WHERE a.patient.id = :patientId
+           AND a.status = :confirmed
+           AND (a.appointmentDate > :today OR (a.appointmentDate = :today AND a.startTime > :now))
+         """)
+ List<Appointment> findFutureConfirmedForPatient(@Param("patientId") Long patientId,
+                                                 @Param("confirmed") AppointmentStatus confirmed,
+                                                 @Param("today") LocalDate today,
+                                                 @Param("now") LocalTime now);
 }
