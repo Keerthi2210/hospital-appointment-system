@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Reports — HAMS Hospital</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="/js/api.js"></script>
+    <script src="/js/auth.js"></script>
+</head>
+<body>
+<nav id="nav" class="navbar"></nav>
+<main>
+    <h1>Appointment reports</h1>
+    <form id="reportForm" class="card row">
+        <div>
+            <label for="period">Period</label>
+            <select id="period">
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly</option>
+                <option value="monthly" selected>Monthly</option>
+            </select>
+        </div>
+        <div>
+            <label for="date">Reference date</label>
+            <input id="date" type="date">
+        </div>
+        <div style="flex: 0;">
+            <button type="submit">Show report</button>
+        </div>
+    </form>
+    <div id="msg" class="message" hidden></div>
+
+    <p id="range" class="muted"></p>
+    <div id="summary" class="grid"></div>
+
+    <h2>By doctor</h2>
+    <table>
+        <thead><tr><th>Doctor</th><th>Total</th><th>Completed</th><th>Cancelled</th></tr></thead>
+        <tbody id="doctorRows"></tbody>
+    </table>
+</main>
+<script>
+    const user = requireRole('ADMIN');
+
+    async function load() {
+        const params = new URLSearchParams({
+            period: document.getElementById('period').value,
+            date: document.getElementById('date').value
+        });
+        try {
+            const report = await api('/api/admin/reports?' + params.toString());
+            document.getElementById('range').textContent =
+                'From ' + report.fromDate + ' to ' + report.toDate + ' (' + report.period + ')';
+
+            const cards = [['Total', report.totalAppointments]].concat(Object.entries(report.byStatus));
+            document.getElementById('summary').innerHTML = cards.map(([label, count]) =>
+                '<div class="card"><p class="muted" style="margin: 0;">' + label.replace('_', '-') + '</p>' +
+                '<p style="font-size: 28px; font-weight: 700; margin: 4px 0 0;">' + count + '</p></div>'
+            ).join('');
+
+            document.getElementById('doctorRows').innerHTML = report.byDoctor.length === 0
+                ? '<tr><td colspan="4" class="muted">No appointments in this period.</td></tr>'
+                : report.byDoctor.map(d =>
+                    '<tr><td>' + escapeHtml(d.doctorName) + '</td><td>' + d.totalAppointments + '</td>' +
+                    '<td>' + d.completed + '</td><td>' + d.cancelled + '</td></tr>'
+                ).join('');
+        } catch (error) {
+            showMessage('msg', errorText(error));
+        }
+    }
+
+    document.getElementById('reportForm').addEventListener('submit', function (event) {
+        event.preventDefault();
+        showMessage('msg', '');
+        load();
+    });
+
+    document.getElementById('date').value = localIsoDate();
+    if (user) {
+        load();
+    }
+</script>
+</body>
+</html>

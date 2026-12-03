@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Manage doctors — HAMS Hospital</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="/js/api.js"></script>
+    <script src="/js/auth.js"></script>
+</head>
+<body>
+<nav id="nav" class="navbar"></nav>
+<main>
+    <h1>Doctors</h1>
+    <div id="msg" class="message" hidden></div>
+
+    <table>
+        <thead><tr><th>Name</th><th>Specialization</th><th>Email</th><th>Fee</th><th>Status</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+    </table>
+
+    <h2>Add a doctor</h2>
+    <form id="addForm" class="card form">
+        <label for="fullName">Full name</label>
+        <input id="fullName" required maxlength="100" placeholder="Dr. ...">
+        <label for="email">Login email</label>
+        <input id="email" type="email" required maxlength="100">
+        <label for="password">Initial password (8–72 characters)</label>
+        <input id="password" type="password" required minlength="8" maxlength="72">
+        <label for="specialization">Specialization</label>
+        <select id="specialization" required></select>
+        <label for="qualification">Qualification</label>
+        <input id="qualification" maxlength="150" placeholder="e.g. MBBS, MD">
+        <label for="experience">Experience (years)</label>
+        <input id="experience" type="number" min="0" max="60" required>
+        <label for="fee">Consultation fee (₹)</label>
+        <input id="fee" type="number" min="0" step="0.01" required>
+        <button type="submit">Add doctor</button>
+    </form>
+</main>
+<script>
+    const user = requireRole('ADMIN');
+
+    async function loadSpecializations() {
+        const specs = await api('/api/specializations');
+        document.getElementById('specialization').innerHTML =
+            specs.map(s => '<option value="' + s.id + '">' + escapeHtml(s.name) + '</option>').join('');
+    }
+
+    async function loadDoctors() {
+        try {
+            const page = await api('/api/admin/doctors?size=50');
+            document.getElementById('rows').innerHTML = page.content.length === 0
+                ? '<tr><td colspan="6" class="muted">No doctors yet.</td></tr>'
+                : page.content.map(d =>
+                    '<tr><td>' + escapeHtml(d.fullName) + '</td>' +
+                    '<td>' + escapeHtml(d.specializationName) + '</td>' +
+                    '<td>' + escapeHtml(d.email) + '</td>' +
+                    '<td>₹' + d.consultationFee + '</td>' +
+                    '<td><span class="badge ' + (d.active ? 'COMPLETED' : 'CANCELLED') + '">' + (d.active ? 'ACTIVE' : 'INACTIVE') + '</span></td>' +
+                    '<td><button type="button" class="' + (d.active ? 'danger' : '') + '" data-id="' + d.doctorId + '"' +
+                    ' data-next="' + (d.active ? 'INACTIVE' : 'ACTIVE') + '">' + (d.active ? 'Deactivate' : 'Activate') + '</button></td></tr>'
+                ).join('');
+        } catch (error) {
+            showMessage('msg', errorText(error));
+        }
+    }
+
+    document.getElementById('rows').addEventListener('click', async function (event) {
+        const button = event.target.closest('button[data-id]');
+        if (!button) return;
+        if (button.dataset.next === 'INACTIVE' &&
+            !confirm('Deactivate this doctor? All their future appointments will be cancelled and patients notified.')) {
+            return;
+        }
+        try {
+            await api('/api/admin/doctors/' + button.dataset.id + '/status', {
+                method: 'PATCH',
+                body: { status: button.dataset.next }
+            });
+            showMessage('msg', 'Doctor ' + (button.dataset.next === 'ACTIVE' ? 'activated.' : 'deactivated.'), 'success');
+            loadDoctors();
+        } catch (error) {
+            showMessage('msg', errorText(error));
+        }
+    });
+
+    document.getElementById('addForm').addEventListener('submit', async function (event) {
+        event.preventDefault();
+        try {
+            const doctor = await api('/api/admin/doctors', {
+                method: 'POST',
+                body: {
+                    fullName: document.getElementById('fullName').value,
+                    email: document.getElementById('email').value,
+                    password: document.getElementById('password').value,
+                    specializationId: Number(document.getElementById('specialization').value),
+                    qualification: document.getElementById('qualification').value || null,
+                    experienceYears: Number(document.getElementById('experience').value),
+                    consultationFee: Number(document.getElementById('fee').value)
+                }
+            });
+            showMessage('msg', doctor.fullName + ' added. They can now log in and set their schedule.', 'success');
+            document.getElementById('addForm').reset();
+            loadDoctors();
+        } catch (error) {
+            showMessage('msg', errorText(error));
+        }
+    });
+
+    if (user) {
+        loadSpecializations().catch(error => showMessage('msg', errorText(error)));
+        loadDoctors();
+    }
+</script>
+</body>
+</html>

@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My schedule — HAMS Hospital</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="/js/api.js"></script>
+    <script src="/js/auth.js"></script>
+</head>
+<body>
+<nav id="nav" class="navbar"></nav>
+<main>
+    <h1>My schedule</h1>
+    <div id="msg" class="message" hidden></div>
+
+    <h2>Weekly working hours</h2>
+    <table>
+        <thead><tr><th>Day</th><th>Hours</th><th>Slot length</th><th></th></tr></thead>
+        <tbody id="scheduleRows"></tbody>
+    </table>
+
+    <form id="scheduleForm" class="card row" style="margin-top: 12px;">
+        <div>
+            <label for="day">Day</label>
+            <select id="day">
+                <option>MONDAY</option><option>TUESDAY</option><option>WEDNESDAY</option><option>THURSDAY</option>
+                <option>FRIDAY</option><option>SATURDAY</option><option>SUNDAY</option>
+            </select>
+        </div>
+        <div>
+            <label for="start">Start</label>
+            <input id="start" type="time" value="09:00" required>
+        </div>
+        <div>
+            <label for="end">End</label>
+            <input id="end" type="time" value="13:00" required>
+        </div>
+        <div>
+            <label for="duration">Slot length</label>
+            <select id="duration">
+                <option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option>
+                <option value="30" selected>30 min</option><option value="45">45 min</option><option value="60">60 min</option>
+            </select>
+        </div>
+        <div style="flex: 0;">
+            <button type="submit">Add day</button>
+        </div>
+    </form>
+    <p class="muted">To change a day's hours, delete it and add it again.</p>
+
+    <h2>Leave days</h2>
+    <table>
+        <thead><tr><th>Date</th><th>Reason</th><th></th></tr></thead>
+        <tbody id="leaveRows"></tbody>
+    </table>
+
+    <form id="leaveForm" class="card row" style="margin-top: 12px;">
+        <div>
+            <label for="leaveDate">Date</label>
+            <input id="leaveDate" type="date" required>
+        </div>
+        <div>
+            <label for="leaveReason">Reason (optional)</label>
+            <input id="leaveReason" maxlength="200">
+        </div>
+        <div style="flex: 0;">
+            <button type="submit">Add leave day</button>
+        </div>
+    </form>
+</main>
+<script>
+    const user = requireRole('DOCTOR');
+
+    function niceDay(day) {
+        return day.charAt(0) + day.slice(1).toLowerCase();
+    }
+
+    async function loadSchedule() {
+        try {
+            const schedule = await api('/api/doctors/me/availability');
+            document.getElementById('scheduleRows').innerHTML = schedule.length === 0
+                ? '<tr><td colspan="4" class="muted">No working days yet — add one below.</td></tr>'
+                : schedule.map(s =>
+                    '<tr><td>' + niceDay(s.dayOfWeek) + '</td>' +
+                    '<td>' + hhmm(s.startTime) + '–' + hhmm(s.endTime) + '</td>' +
+                    '<td>' + s.slotDurationMinutes + ' min</td>' +
+                    '<td><button type="button" class="danger" data-schedule-id="' + s.availabilityId + '">Delete</button></td></tr>'
+                ).join('');
+        } catch (error) {
+            showMessage('msg', errorText(error));
+        }
+    }
+
+    async function loadLeave() {
+        try {
+            const leave = await api('/api/doctors/me/blocked-dates');
+            document.getElementById('leaveRows').innerHTML = leave.length === 0
+                ? '<tr><td colspan="3" class="muted">No upcoming leave days.</td></tr>'
+                : leave.map(b =>
+                    '<tr><td>' + b.blockedDate + '</td><td>' + escapeHtml(b.reason || '') + '</td>' +
+                    '<td><button type="button" class="danger" data-leave-id="' + b.blockId + '">Delete</button></td></tr>'
+                ).join('');
+        } catch (error) {
+            showMessage('msg', errorText(error));
+        }
+    }
+
+    document.getElementById('scheduleForm').addEventListener('submit', async function (event) {
+        event.preventDefault();
+        try {
+            await api('/api/doctors/availability', {
+                method: 'POST',
+                body: {
+                    dayOfWeek: document.getElementById('day').value,
+                    startTime: document.getElementById('start').value,
+                    endTime: document.getElementById('end').value,
+                    slotDurationMinutes: Number(document.getElementById('duration').value)
+                }
+            });
+            showMessage('msg', 'Working day added.', 'success');
+            loadSchedule();
+        } catch (error) {
+            showMessage('msg', errorText(error));
+        }
+    });
+
+    document.getElementById('leaveForm').addEventListener('submit', async function (event) {
+        event.preventDefault();
+        try {
+            await api('/api/doctors/blocked-dates', {
+                method: 'POST',
+                body: {
+                    blockedDate: document.getElementById('leaveDate').value,
+                    reason: document.getElementById('leaveReason').value || null
+                }
+            });
+            showMessage('msg', 'Leave day added. Patients can no longer book that date.', 'success');
+            document.getElementById('leaveReason').value = '';
+            loadLeave();
+        } catch (error) {
+            showMessage('msg', errorText(error));
+        }
+    });
+
+    document.querySelector('main').addEventListener('click', async function (event) {
+        const scheduleButton = event.target.closest('button[data-schedule-id]');
+        const leaveButton = event.target.closest('button[data-leave-id]');
+        try {
+            if (scheduleButton) {
+                if (!confirm('Delete this working day?')) return;
+                await api('/api/doctors/availability/' + scheduleButton.dataset.scheduleId, { method: 'DELETE' });
+                showMessage('msg', 'Working day deleted.', 'success');
+                loadSchedule();
+            }
+            if (leaveButton) {
+                await api('/api/doctors/blocked-dates/' + leaveButton.dataset.leaveId, { method: 'DELETE' });
+                showMessage('msg', 'Leave day removed.', 'success');
+                loadLeave();
+            }
+        } catch (error) {
+            showMessage('msg', errorText(error));
+        }
+    });
+
+    document.getElementById('leaveDate').min = localIsoDate();
+    if (user) {
+        loadSchedule();
+        loadLeave();
+    }
+</script>
+</body>
+</html>

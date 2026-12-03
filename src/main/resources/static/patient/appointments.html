@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My appointments — HAMS Hospital</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="/js/api.js"></script>
+    <script src="/js/auth.js"></script>
+</head>
+<body>
+<nav id="nav" class="navbar"></nav>
+<main>
+    <h1>My appointments</h1>
+    <div class="tabs">
+        <button type="button" id="tabUpcoming">Upcoming</button>
+        <button type="button" id="tabPast" class="secondary">Past &amp; cancelled</button>
+    </div>
+    <div id="msg" class="message" hidden></div>
+
+    <div id="reschedulePanel" class="card" hidden>
+        <h2 style="margin-top: 0;">Reschedule <span id="rsCode"></span></h2>
+        <p id="rsCurrent" class="muted"></p>
+        <input id="rsDate" type="date" style="max-width: 220px;">
+        <div id="rsMsg" class="message" hidden></div>
+        <div id="rsSlots" class="slots"></div>
+        <div class="row" style="max-width: 420px;">
+            <button type="button" id="rsConfirm" disabled>Confirm new time</button>
+            <button type="button" id="rsClose" class="secondary">Close</button>
+        </div>
+    </div>
+
+    <div id="list"></div>
+</main>
+<script>
+    const user = requireRole('PATIENT');
+    let currentTab = 'upcoming';
+    let appointments = [];
+    let rescheduling = null;
+    let newTime = null;
+
+    async function load() {
+        try {
+            appointments = await api('/api/appointments/my?type=' + currentTab);
+            render();
+        } catch (error) {
+            showMessage('msg', errorText(error));
+        }
+    }
+
+    function render() {
+        const list = document.getElementById('list');
+        if (appointments.length === 0) {
+            list.innerHTML = '<div class="card muted">' + (currentTab === 'upcoming'
+                ? 'No upcoming appointments. <a href="/doctors.html">Find a doctor</a> to book one.'
+                : 'No past or cancelled appointments yet.') + '</div>';
+            return;
+        }
+        list.innerHTML = appointments.map(a =>
+            '<div class="card">' +
+            '<p><strong>' + escapeHtml(a.appointmentCode) + '</strong> <span class="badge ' + a.status + '">' + a.status + '</span></p>' +
+            '<p>' + escapeHtml(a.doctorName) + ' · ' + escapeHtml(a.specializationName) + '</p>' +
+            '<p>' + a.date + ' at ' + hhmm(a.startTime) + '–' + hhmm(a.endTime) + ' · Fee ₹' + a.consultationFee + '</p>' +
+            (a.reason ? '<p class="muted">Reason: ' + escapeHtml(a.reason) + '</p>' : '') +
+            (currentTab === 'upcoming' && a.status === 'CONFIRMED'
+                ? '<div class="row" style="max-width: 360px;">' +
+                  '<button type="button" class="secondary" data-action="reschedule" data-id="' + a.appointmentId + '">Reschedule</button>' +
+                  '<button type="button" class="danger" data-action="cancel" data-id="' + a.appointmentId + '">Cancel</button>' +
+                  '</div>'
+                : '') +
+            '</div>'
+        ).join('');
+    }
+
+    function switchTab(tab) {
+        currentTab = tab;
+        document.getElementById('tabUpcoming').className = tab === 'upcoming' ? '' : 'secondary';
+        document.getElementById('tabPast').className = tab === 'past' ? '' : 'secondary';
+        closeReschedule();
+        showMessage('msg', '');
+        load();
+    }
+
+    document.getElementById('tabUpcoming').addEventListener('click', () => switchTab('upcoming'));
+    document.getElementById('tabPast').addEventListener('click', () => switchTab('past'));
+
+    document.getElementById('list').addEventListener('click', async function (event) {
+        const button = event.target.closest('button[data-action]');
+        if (!button) return;
+        const appointment = appointments.find(a => a.appointmentId === Number(button.dataset.id));
+
+        if (button.dataset.action === 'cancel') {
+            if (!confirm('Cancel appointment ' + appointment.appointmentCode + '?')) return;
+            try {
+                await api('/api/appointments/' + appointment.appointmentId + '/cancel', { method: 'PATCH' });
+                showMessage('msg', 'Appointment ' + appointment.appointmentCode + ' cancelled. The slot is free again.', 'success');
+                load();
+            } catch (error) {
+                showMessage('msg', errorText(error));
+            }
+        }
+
+        if (button.dataset.action === 'reschedule') {
+            openReschedule(appointment);
+        }
+    });
+
+    // ----- Reschedule panel -----
+    function openReschedule(appointment) {
+        rescheduling = appointment;
+        document.getElementById('rsCode').textContent = appointment.appointmentCode;
+        document.getElementById('rsCurrent').textContent =
+            'Currently: ' + appointment.date + ' at ' + hhmm(appointment.startTime) + ' with ' + appointment.doctorName;
+        const rsDate = document.getElementById('rsDate');
+        rsDate.min = localIsoDate();
+        rsDate.value = appointment.date;
+        document.getElementById('reschedulePanel').hidden = false;
+        document.getElementById('reschedulePanel').scrollIntoView({ behavior: 'smooth' });
+        loadRescheduleSlots();
+    }
+
+    function closeReschedule() {
+        rescheduling = null;
+        newTime = null;
+        document.getElementById('reschedulePanel').hidden = true;
+    }
+
+    async function loadRescheduleSlots() {
+        newTime = null;
+        document.getElementById('rsConfirm').disabled = true;
+        const slotsEl = document.getElementById('rsSlots');
+        slotsEl.innerHTML = '';
+        showMessage('rsMsg', '');
+        const date = document.getElementById('rsDate').value;
+        if (!date || !rescheduling) return;
+        try {
+            const result = await api('/api/doctors/' + rescheduling.doctorId + '/availability?date=' + date);
+            if (result.message) {
+                showMessage('rsMsg', result.message, 'info');
+                return;
+            }
+            slotsEl.innerHTML = result.slots.map(s =>
+                '<button type="button" class="slot" data-time="' + s.startTime + '"' + (s.available ? '' : ' disabled') + '>' +
+                hhmm(s.startTime) + '</button>').join('');
+        } catch (error) {
+            showMessage('rsMsg', errorText(error));
+        }
+    }
+
+    document.getElementById('rsDate').addEventListener('change', loadRescheduleSlots);
+    document.getElementById('rsClose').addEventListener('click', closeReschedule);
+
+    document.getElementById('rsSlots').addEventListener('click', function (event) {
+        const button = event.target.closest('.slot');
+        if (!button || button.disabled) return;
+        document.querySelectorAll('#rsSlots .slot.selected').forEach(b => b.classList.remove('selected'));
+        button.classList.add('selected');
+        newTime = button.dataset.time;
+        document.getElementById('rsConfirm').disabled = false;
+    });
+
+    document.getElementById('rsConfirm').addEventListener('click', async function () {
+        try {
+            const updated = await api('/api/appointments/' + rescheduling.appointmentId + '/reschedule', {
+                method: 'PATCH',
+                body: { date: document.getElementById('rsDate').value, startTime: newTime }
+            });
+            closeReschedule();
+            showMessage('msg', 'Rescheduled to ' + updated.date + ' at ' + hhmm(updated.startTime) + '.', 'success');
+            load();
+        } catch (error) {
+            showMessage('rsMsg', errorText(error));
+            loadRescheduleSlots();
+        }
+    });
+
+    if (user) {
+        load();
+    }
+</script>
+</body>
+</html>
