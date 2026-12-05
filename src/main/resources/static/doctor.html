@@ -41,12 +41,22 @@
 
     async function loadDoctor() {
         try {
-            const d = await api('/api/doctors/' + doctorId);
+            const [d, next] = await Promise.all([
+                api('/api/doctors/' + doctorId),
+                api('/api/doctors/' + doctorId + '/next-available')
+            ]);
             document.getElementById('doctorInfo').innerHTML =
-                '<h1>' + escapeHtml(d.fullName) + '</h1>' +
-                '<p><strong>' + escapeHtml(d.specializationName) + '</strong> · ' +
-                escapeHtml(d.qualification || '') + ' · ' + d.experienceYears + ' years experience</p>' +
-                '<p>Consultation fee: ₹' + d.consultationFee + '</p>';
+                '<div class="doctor-head">' +
+                '<div class="avatar">' + escapeHtml(initials(d.fullName)) + '</div>' +
+                '<div><h1 style="margin: 0;">' + escapeHtml(d.fullName) + '</h1>' +
+                '<p style="margin: 2px 0;"><strong>' + escapeHtml(d.specializationName) + '</strong> · ' +
+                escapeHtml(d.qualification || '') + ' · ' + d.experienceYears + ' years experience</p></div>' +
+                '</div>' +
+                availabilityHtml(next) +
+                '<p>Consultation fee: <strong>₹' + d.consultationFee + '</strong></p>';
+            if (next && next.date) {
+                dateInput.value = next.date;
+            }
         } catch (error) {
             showMessage('msg', errorText(error));
         }
@@ -79,10 +89,9 @@
 
     function updateBookButton() {
         bookBtn.disabled = !selectedTime;
-        bookBtn.textContent = selectedTime ? 'Book ' + hhmm(selectedTime) + ' on ' + dateInput.value : 'Select a slot';
+        bookBtn.textContent = selectedTime ? 'Book ' + hhmm(selectedTime) + ' on ' + niceDate(dateInput.value) : 'Select a slot';
     }
 
-    // One click handler for all slot buttons ("event delegation")
     document.getElementById('slots').addEventListener('click', function (event) {
         const button = event.target.closest('.slot');
         if (!button || button.disabled) return;
@@ -106,7 +115,7 @@
                 }
             });
             showMessage('bookMsg', 'Booked! Your appointment code is ' + appointment.appointmentCode + ' on ' +
-                appointment.date + ' at ' + hhmm(appointment.startTime) + '. See "My appointments".', 'success');
+                niceDate(appointment.date) + ' at ' + hhmm(appointment.startTime) + '. See "My appointments".', 'success');
             document.getElementById('reason').value = '';
         } catch (error) {
             showMessage('bookMsg', errorText(error));
@@ -114,7 +123,6 @@
         loadSlots();
     });
 
-    // Who can book? Only logged-in patients. (The server enforces this too.)
     if (!user) {
         document.getElementById('bookPanel').hidden = true;
         document.getElementById('loginHint').innerHTML =
@@ -127,8 +135,11 @@
     dateInput.min = localIsoDate();
     dateInput.value = localIsoDate();
     dateInput.addEventListener('change', loadSlots);
-    loadDoctor();
-    loadSlots();
+
+    (async function () {
+        await loadDoctor();
+        loadSlots();
+    })();
 </script>
 </body>
 </html>

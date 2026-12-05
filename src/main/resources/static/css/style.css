@@ -53,3 +53,10 @@ button.danger { background: #dc2626; }
 table { width: 100%; border-collapse: collapse; background: #fff; }
 th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e5e7eb; font-size: 14px; }
 [hidden] { display: none !important; }
+
+.doctor-head { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+.avatar { width: 56px; height: 56px; border-radius: 50%; background: #dbeafe; color: #1e40af; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 20px; flex-shrink: 0; }
+.availability { display: inline-block; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; margin: 6px 0; }
+.availability.today { background: #dcfce7; color: #166534; }
+.availability.later { background: #fef3c7; color: #92400e; }
+.availability.none { background: #f1f5f9; color: #64748b; }

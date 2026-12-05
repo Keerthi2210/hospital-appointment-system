@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.hams.dto.response.NextAvailableResponse;
 import com.hams.dto.response.SlotsResponse;
 import com.hams.service.SlotService;
 
@@ -23,5 +24,10 @@ public class SlotController {
     public SlotsResponse getSlots(@PathVariable Long id,
                                   @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return slotService.getSlots(id, date);
+    }
+
+    @GetMapping("/api/doctors/{id}/next-available")
+    public NextAvailableResponse nextAvailable(@PathVariable Long id) {
+        return slotService.nextAvailable(id);
     }
 }

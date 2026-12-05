@@ -89,3 +89,24 @@ function localIsoDate(date) {
 function queryParam(name) {
     return new URLSearchParams(window.location.search).get(name);
 }
+// "Dr. Meera Iyer" -> "MI"
+function initials(name) {
+    return String(name || '').replace(/^Dr\.?\s*/i, '').split(/\s+/).filter(Boolean)
+        .slice(0, 2).map(word => word[0].toUpperCase()).join('');
+}
+
+// "2026-12-14" -> "Mon, 14 Dec"
+function niceDate(isoDate) {
+    return new Date(isoDate + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+// Turns a /next-available response into a coloured label
+function availabilityHtml(next) {
+    if (!next || !next.date) {
+        return '<span class="availability none">No availability in the next 30 days</span>';
+    }
+    if (next.today) {
+        return '<span class="availability today">● Available today · ' + next.freeSlots + ' slots left</span>';
+    }
+    return '<span class="availability later">Next available: ' + niceDate(next.date) + '</span>';
+}
