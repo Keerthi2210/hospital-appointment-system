@@ -1,4 +1,6 @@
-// auth.js — who is logged in, page guards, and the navigation bar.
+// auth.js — who is logged in, page guards, navigation bar and footer.
+
+const APP_NAME = 'NovaCare Hospitals';
 
 function saveSession(loginResponse) {
     localStorage.setItem(TOKEN_KEY, loginResponse.accessToken);
@@ -61,16 +63,34 @@ function renderNav() {
                    ['/notifications.html', 'Notifications']);
     }
 
-    let html = '<a class="brand" href="/">HAMS Hospital</a>';
-    html += links.map(([href, label]) => '<a href="' + href + '">' + label + '</a>').join('');
+    const current = window.location.pathname;
+    let html = '<a class="brand" href="/"><span class="logo">✚</span>' + APP_NAME + '</a>';
+    html += links.map(([href, label]) =>
+        '<a class="nav-link' + (href === current ? ' active' : '') + '" href="' + href + '">' + label + '</a>'
+    ).join('');
     html += '<span class="spacer"></span>';
     if (user) {
-        html += '<span>' + escapeHtml(user.email) + ' (' + user.role.toLowerCase() + ')</span>';
-        html += '<button type="button" onclick="logout()">Log out</button>';
+        html += '<span class="nav-user">' + escapeHtml(user.email) + ' · ' + user.role.toLowerCase() + '</span>';
+        html += '<button type="button" class="secondary" onclick="logout()">Log out</button>';
     } else {
-        html += '<a href="/login.html">Log in</a><a href="/register.html">Register</a>';
+        html += '<a class="nav-link" href="/login.html">Log in</a>';
+        html += '<a href="/register.html"><button type="button">Register</button></a>';
     }
     nav.innerHTML = html;
 }
 
-document.addEventListener('DOMContentLoaded', renderNav);
+function renderFooter() {
+    const footer = document.createElement('footer');
+    footer.className = 'footer';
+    footer.innerHTML =
+        '<div><strong><span class="logo">✚</span>' + APP_NAME + '</strong>' +
+        '<p class="muted">Book appointments with trusted specialists — online, in minutes.</p></div>' +
+        '<div class="muted">Emergency: 108 · Helpline: 1800-000-0000<br>' +
+        'A fictional hospital built as a student project (Java Full Stack).</div>';
+    document.body.appendChild(footer);
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    renderNav();
+    renderFooter();
+});

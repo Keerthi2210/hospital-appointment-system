@@ -45,6 +45,7 @@
             specs.map(s => '<option value="' + s.id + '">' + escapeHtml(s.name) + '</option>').join('');
         const preselected = queryParam('specializationId');
         if (preselected) select.value = preselected;
+                document.getElementById('name').value = queryParam('name') || '';
     }
 
     async function search() {

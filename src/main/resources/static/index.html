@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>HAMS Hospital — Book an appointment</title>
+    <title>NovaCare Hospitals — Book a doctor's appointment</title>
     <link rel="stylesheet" href="/css/style.css">
     <script src="/js/api.js"></script>
     <script src="/js/auth.js"></script>
@@ -12,24 +12,78 @@
 <nav id="nav" class="navbar"></nav>
 <main>
     <section class="hero">
-        <h1>Book a doctor's appointment in minutes</h1>
-        <p class="muted">Find a doctor by name or specialization, see their free slots, and book instantly.</p>
-        <div class="row" style="max-width: 420px;">
-            <a href="/doctors.html"><button type="button">Find a doctor</button></a>
-            <a href="/register.html"><button type="button" class="secondary">Register as a patient</button></a>
-        </div>
+        <h1>Care you can book in minutes.</h1>
+        <p>Find the right specialist at NovaCare Hospitals, see live availability, and confirm your appointment instantly — no phone queues.</p>
+        <form id="heroSearch" class="hero-search">
+            <input id="heroName" placeholder="Search doctor by name">
+            <select id="heroSpec"><option value="">All specializations</option></select>
+            <button type="submit">Find doctors</button>
+        </form>
     </section>
 
-    <h2>Specializations</h2>
     <div id="msg" class="message" hidden></div>
-    <div id="specs" class="chips"></div>
+
+    <section class="stats">
+        <div class="stat"><div class="number" id="doctorCount">–</div><div class="muted">Specialist doctors</div></div>
+        <div class="stat"><div class="number" id="specCount">–</div><div class="muted">Specializations</div></div>
+        <div class="stat"><div class="number">24×7</div><div class="muted">Online booking</div></div>
+        <div class="stat"><div class="number">Instant</div><div class="muted">Booking confirmation</div></div>
+    </section>
+
+    <h2>Our specializations</h2>
+    <div id="specs" class="spec-grid"></div>
+
+    <h2>How it works</h2>
+    <section class="steps">
+        <div class="card">
+            <div class="step-number">1</div>
+            <h3 style="margin: 0 0 6px;">Find a doctor</h3>
+            <p class="muted">Search by name or specialization and see who is available today.</p>
+        </div>
+        <div class="card">
+            <div class="step-number">2</div>
+            <h3 style="margin: 0 0 6px;">Pick a time</h3>
+            <p class="muted">Choose a free slot from the doctor's live schedule.</p>
+        </div>
+        <div class="card">
+            <div class="step-number">3</div>
+            <h3 style="margin: 0 0 6px;">Get confirmed</h3>
+            <p class="muted">Receive an appointment code instantly. Cancel or reschedule online.</p>
+        </div>
+    </section>
 </main>
 <script>
+    const ICONS = {
+        'Cardiology': '❤️', 'Dermatology': '🧴', 'ENT': '👂', 'General Medicine': '🩺',
+        'Gynecology': '🤰', 'Neurology': '🧠', 'Orthopedics': '🦴', 'Pediatrics': '🧸', 'Psychiatry': '💬'
+    };
+
+    document.getElementById('heroSearch').addEventListener('submit', function (event) {
+        event.preventDefault();
+        const params = new URLSearchParams();
+        const name = document.getElementById('heroName').value.trim();
+        const spec = document.getElementById('heroSpec').value;
+        if (name) params.set('name', name);
+        if (spec) params.set('specializationId', spec);
+        window.location.href = '/doctors.html' + (params.toString() ? '?' + params.toString() : '');
+    });
+
     (async function () {
         try {
-            const specs = await api('/api/specializations');
+            const [specs, doctors] = await Promise.all([
+                api('/api/specializations'),
+                api('/api/doctors?size=1')
+            ]);
+            document.getElementById('specCount').textContent = specs.length;
+            document.getElementById('doctorCount').textContent = doctors.totalElements;
+
+            document.getElementById('heroSpec').innerHTML = '<option value="">All specializations</option>' +
+                specs.map(s => '<option value="' + s.id + '">' + escapeHtml(s.name) + '</option>').join('');
+
             document.getElementById('specs').innerHTML = specs.map(s =>
-                '<a class="chip" href="/doctors.html?specializationId=' + s.id + '">' + escapeHtml(s.name) + '</a>'
+                '<a class="spec-card" href="/doctors.html?specializationId=' + s.id + '">' +
+                '<span class="icon">' + (ICONS[s.name] || '🏥') + '</span>' +
+                '<strong>' + escapeHtml(s.name) + '</strong></a>'
             ).join('');
         } catch (error) {
             showMessage('msg', errorText(error));
